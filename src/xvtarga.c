@@ -175,11 +175,10 @@ int LoadTarga(char *fname, PICINFO *pinfo)
 int WriteTarga(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gmap, byte *bmap, int numcols, int colorstyle)
 /*******************************************/
 {
-  int i, j;
+  int i, j, r, g, b, grey;
   byte *xpic;
 
   XV_UNUSED(numcols);
-  XV_UNUSED(colorstyle);
 
   /* write the header */
   for (i=0; i<12; i++) putc( (i==2) ? 2 : 0, fp);
@@ -199,15 +198,21 @@ int WriteTarga(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *g
 
     for (j=0; j<w; j++) {
       if (ptype==PIC8) {
-	putc(bmap[*xpic],fp);  putc(gmap[*xpic],fp);  putc(rmap[*xpic],fp);
+	r = rmap[*xpic];  g = gmap[*xpic];  b = bmap[*xpic];
 	xpic++;
       }
       else {  /* PIC24 */
-	putc(xpic[2], fp);  /* b */
-	putc(xpic[1], fp);  /* g */
-	putc(xpic[0], fp);  /* r */
+	r = xpic[0];  g = xpic[1];  b = xpic[2];
 	xpic+=3;
       }
+
+      /* the file stays 24-bit RGB (LoadTarga reads only that), in grey */
+      if (colorstyle == F_GREYSCALE) {
+	grey = MONO(r,g,b);
+	r = g = b = grey;
+      }
+
+      putc(b, fp);  putc(g, fp);  putc(r, fp);
     }
   }
 

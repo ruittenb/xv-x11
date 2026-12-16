@@ -17,6 +17,7 @@
 #define TOKEN_LEN	8	/* Max length of color token */
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 
 /*
@@ -72,6 +73,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   long     filesize;
   int      w, h, nc, cpp, line_pos;
   int      npixels;
+  int      warned;		/* an unknown color spec was reported */
   short    i, j, k;		/* for() loop indexes */
   hentry  *clmp;		/* colormap hash-table */
   hentry  *c_sptr;		/* cmap hash-table search pointer*/
@@ -101,20 +103,24 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   line_pos = 0;
 
   /* Now, read in the string */
-  while (((c = XpmGetc(fp))!=EOF) && (line_pos < VALUES_LEN) && (c != '"')) {
+  /* VALUES_LEN-1 leaves room for the terminating '\0' */
+  while (((c = XpmGetc(fp))!=EOF) && (line_pos < VALUES_LEN-1) && (c != '"')) {
     values[line_pos++] = c;
   }
   if (c != '"')
     return (XpmLoadError(bname, "error parsing values line"));
 
   values[line_pos] = '\0';
+  w = h = nc = cpp = 0;		/* sscanf may not set them all */
   sscanf(values, "%d%d%d%d", &w, &h, &nc, &cpp);
   if (nc <= 0 || cpp <= 0)
     return (XpmLoadError(bname, "No colours in Xpm?"));
+  if (cpp >= TOKEN_LEN)		/* token and pixel are TOKEN_LEN bytes */
+    return (XpmLoadError(bname, "Too many characters per pixel"));
 
-  npixels = w * h;
-  if (w <= 0 || h <= 0 || npixels/w != h)
+  if (w <= 0 || h <= 0 || w > INT_MAX / h)
     return (XpmLoadError(bname, "Image dimensions out of range"));
+  npixels = w * h;
 
   if (nc > 256)
     pinfo->type = PIC24;
@@ -158,6 +164,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
 
   /* Now, we need to read the colormap. */
   pinfo->colType = F_BWDITHER;
+  warned = 0;
   for (i = 0 ; i < nc ; i++) {
     while (((c = XpmGetc(fp))!=EOF) && (c != '"')) ;
     if (c != '"')
@@ -256,8 +263,13 @@ int LoadXPM(char *fname, PICINFO *pinfo)
 
 	if (strcasecmp(color, "None") == 0) rgb = 0xb2c0dc;  /* infobg */
 	else {
-	  SetISTR(ISTR_INFO, "%s:  unknown color spec '%s'", bname, color);
-	  Timer(1000);
+	  /* report (and pause to show) only the first one: a damaged
+	   * colormap can have hundreds, a second each */
+	  if (!warned) {
+	    SetISTR(ISTR_INFO, "%s:  unknown color spec '%s'", bname, color);
+	    Timer(1000);
+	    warned = 1;
+	  }
 	  rgb = 0x808080;
 	}
 
@@ -410,8 +422,9 @@ static int hash(char *token)
 {
   int i, sum;
 
+  /* unsigned, so bytes > 127 and EOF can't make the key negative */
   for (i=sum=0; token[i] != '\0'; i++)
-    sum += token[i];
+    sum += (unsigned char) token[i];
 
   sum = sum % hash_len;
   return (sum);
