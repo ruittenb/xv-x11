@@ -122,9 +122,16 @@ LoadG3 (char *fname, PICINFO *pinfo)
     bytes[0] = NULL;
     rows = 0;
     for ( ; ; ) {
-	if ((bytes[rows] = (byte*) 
-               malloc(MAXCOLS * sizeof(byte))) == (byte*) NULL)
+	if ((bytes[rows] = (byte*)
+               malloc(MAXCOLS * sizeof(byte))) == (byte*) NULL) {
+	    /* free the rows read so far, and close the file */
+	    for ( row = 0; row < rows; ++row ) {
+		if (row==0 || bytes[row]!=bytes[row-1]) free(bytes[row]);
+	    }
+	    fclose( fp );
+	    SetISTR(ISTR_WARNING, "LoadG3: not enough memory for %s", fname);
 	    return 0;
+	}
 	col = getfaxrow( fp, rows, bytes[rows] );
 	if ( endoffile )
 	    break;
@@ -158,8 +165,13 @@ LoadG3 (char *fname, PICINFO *pinfo)
 	return 0;
     }
 
-    if ((pinfo->pic = (byte *) malloc( rows*cols*sizeof(byte) ))==(byte*) NULL)
+    if ((pinfo->pic = (byte *) malloc( rows*cols*sizeof(byte) ))==(byte*) NULL) {
+	for ( row = 0; row <= last_allocated_row; ++row ) {
+	    if (row==0 || (row>0 && bytes[row]!=bytes[row-1])) free(bytes[row]);
+	}
+	SetISTR(ISTR_WARNING, "LoadG3: not enough memory for %s", fname);
 	return 0;
+    }
 
     for ( row = 0, bp = pinfo->pic; row < rows; ++row, bp += cols )
 	memcpy(bp, bytes[row], cols);	
