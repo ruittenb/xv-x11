@@ -11,6 +11,7 @@
 
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 /* info on sun rasterfiles taken from rasterfile(5) man page */
 
@@ -114,13 +115,14 @@ int LoadSunRas(char *fname, PICINFO *pinfo)
   w = sunheader.ras_width;
   h = sunheader.ras_height;
   d = sunheader.ras_depth;  /* 1, 8, 24, or 32 (above) */
-  npixels = w * h;
-  if (w <= 0 || h <= 0 || npixels/w != h) {
+  /* up to 4 bytes per pixel (nbytes), 3 in the output (lsize): checked before multiplying */
+  if (w <= 0 || h <= 0 || w > INT_MAX / 4 / h) {
     fprintf (stderr, "Sun rasterfile image has invalid dimensions (%dx%d)\n",
 	     w, h);
     fclose(fp);
     return 0;
   }
+  npixels = w * h;
   if (d == 1)
     nbytes = npixels/8;     /* should round up here, but used only for printf */
   else {
@@ -152,13 +154,13 @@ int LoadSunRas(char *fname, PICINFO *pinfo)
   }
 
 
-  linesize = w * d;
-  if (linesize/w != d || linesize + 15 < linesize) {
+  if (w > (INT_MAX - 15) / d) {
     fprintf (stderr, "Sun rasterfile has invalid dimensions (%dx%dx%d)\n",
 	     w, h, d);
     fclose(fp);
     return 0;
   }
+  linesize = w * d;
   if (linesize % 16) linesize += (16 - (linesize % 16));
   linesize /= 8;
 
@@ -386,11 +388,12 @@ int WriteSunRas(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *
 
   /* special case: if PIC24 and writing GREYSCALE, write 8-bit file */
   if (ptype == PIC24  && colorstyle == F_GREYSCALE) {
-    int npixels = w * h;
-    if (w <= 0 || h <= 0 || npixels/w != h) {
+    int npixels;
+    if (w <= 0 || h <= 0 || w > INT_MAX / h) {
       SetISTR(ISTR_WARNING, "Image is too large (%dx%d)", w, h);
       return (2);
     }
+    npixels = w * h;
     graypic = (byte *) malloc((size_t) npixels);
     if (!graypic) FatalError("unable to malloc in WriteSunRas()");
 

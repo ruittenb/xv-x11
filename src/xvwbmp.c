@@ -14,6 +14,7 @@
  */
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 typedef	short int16;
 typedef unsigned char uint8;
@@ -95,13 +96,13 @@ int LoadWBMP(char *fname, PICINFO *pinfo)
     MUST(read_mb(&width, fd));
     MUST(read_mb(&height, fd));
 
-    npixels = width * height;
-    raw_size = (npixels+7) / 8;
-    if (width <= 0 || height <= 0 || npixels/width != height ||
-        npixels+7 < npixels)
+    /* npixels goes on as an int (render1), so it must fit one, with room for the 7 */
+    if (width <= 0 || height <= 0 || width > (INT_MAX - 7) / height)
     {
 	return fail(fname, "image dimensions out of range");
     }
+    npixels = width * height;
+    raw_size = (npixels+7) / 8;
 
     raw = mymalloc(raw_size);
     if (!raw) {

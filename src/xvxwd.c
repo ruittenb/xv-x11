@@ -141,11 +141,11 @@ int LoadXWD(char *fname, PICINFO *pinfo)
     return 0;
   }
 
-  npixels = cols * rows;
-  if (cols <= 0 || rows <= 0 || npixels/cols != rows) {
+  if (cols <= 0 || rows <= 0 || cols > INT_MAX / rows) {
     xwdError("Image dimensions out of range");
     return 0;
   }
+  npixels = cols * rows;
 
 
   switch (visualclass) {

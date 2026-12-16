@@ -102,6 +102,7 @@
  */
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 #ifdef HAVE_PDS
 
@@ -758,16 +759,15 @@ int LoadPDS(char *fname, PICINFO *pinfo)
   }
 
   /* samplesize is bits per pixel; guaranteed at this point to be 8 or 16 */
-  bytewidth = w * (samplesize/8);
-  bufsize = bytewidth * h;
-  if (w <= 0 || h <= 0 || bytewidth/w != (samplesize/8) ||
-      bufsize/bytewidth != h)
+  if (w <= 0 || h <= 0 || w > INT_MAX / (samplesize/8) / h)
   {
     SetISTR(ISTR_WARNING,"LoadPDS: image dimensions out of range (%dx%dx%d)",
       w, h, samplesize/8);
     fclose(zf);
     return 0;
   }
+  bytewidth = w * (samplesize/8);
+  bufsize = bytewidth * h;
 
   image = (byte *) malloc((size_t) bufsize);
   if (image == NULL) {

@@ -36,6 +36,7 @@
 
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 static long filesize;
 
@@ -167,12 +168,12 @@ int LoadIFF(char *fname, PICINFO *pinfo)
       BMHDok = 1;                                       /* got BMHD */
       dataptr += 8 + chunkLen;                          /* to next chunk */
 
-      npixels = bmhd_width * bmhd_height;  /* 65535*65535 max */
       if (bmhd_width <= 0 || bmhd_height <= 0
-          || npixels/bmhd_width != bmhd_height) {
+          || bmhd_width > INT_MAX / bmhd_height) {  /* 65535*65535 doesn't fit an int */
         free(databuf);
         return (iffError(bname, "xviff: image dimensions out of range"));
       }
+      npixels = bmhd_width * bmhd_height;
     }
 
 

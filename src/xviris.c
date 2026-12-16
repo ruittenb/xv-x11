@@ -21,6 +21,7 @@
  */
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 #define IMAGIC 	0732
 
@@ -267,24 +268,23 @@ static byte *getimagedata(FILE *fp, IMAGE *img)
   /* only the first 4 planes are read: plane z goes to byte 3-z of a pixel, so a 5th plane
      (in a damaged file) would be written before the pixel */
   planes = zsize > 4 ? 4 : zsize;
-  npixels = xsize * ysize;  /* 65535*65535 = (2^32 - 131071) max */
-  if (npixels/xsize != ysize) {
+  if (xsize > INT_MAX / ysize) {  /* 65535*65535 doesn't fit an int */
     loaderr = "IRIS image dimensions out of range";
     return (byte *) NULL;
   }
+  npixels = xsize * ysize;
 
   if (rle) {
     byte *rledat;
     u_long *starttab, *lengthtab;
 
     rlebuflen = 2 * xsize + 10;  /* 10 <= rlebuflen <= 131080 */
-    tablen    = ysize * zsize;
-    bufsize   = tablen * sizeof(long);
-
-    if (tablen/ysize != zsize || bufsize/tablen != sizeof(long)) {
+    if (ysize > INT_MAX / zsize || ysize * zsize > INT_MAX / (int) sizeof(long)) {
       loaderr = "IRIS image dimensions out of range";
       return (byte *)NULL;
     }
+    tablen    = ysize * zsize;
+    bufsize   = tablen * sizeof(long);
 
     starttab  = (u_long *) malloc((size_t) bufsize);
     lengthtab = (u_long *) malloc((size_t) bufsize);
@@ -567,9 +567,7 @@ int WriteIRIS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
   fseek(fp, (long) pos, 0);
 
   /* convert image into 4-byte per pix image that the compress routines want */
-  npixels = w * h;
-  bufsize = 4 * npixels;
-  if (npixels/w != h || bufsize/4 != npixels) {
+  if (w <= 0 || h <= 0 || w > INT_MAX / 4 / h) {
     SetISTR(ISTR_WARNING, "can't malloc longpic in WriteIRIS()");
     free(starttab);
     free(lengthtab);
@@ -577,6 +575,8 @@ int WriteIRIS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
     free(lumbuf);
     return -1;
   }
+  npixels = w * h;
+  bufsize = 4 * npixels;
   longpic = (byte *) malloc((size_t) bufsize);
   if (!longpic) FatalError("couldn't malloc longpic in WriteIRIS()");
 

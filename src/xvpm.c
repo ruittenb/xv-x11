@@ -8,6 +8,7 @@
 #include "copyright.h"
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 
 /**** PM.H ******/
@@ -116,14 +117,16 @@ int LoadPM(char *fname, PICINFO *pinfo)
   }
 
 
+  /* make sure image is more-or-less valid (and no overflows): the sizes are checked before
+     they are multiplied (pm_nband is 1, checked above) */
+  if (w <= 0 || h <= 0 || thePic.pm_np <= 0 || (thePic.pm_form & 0xff) == 0 ||
+      w > INT_MAX / 3 / h || w * h > INT_MAX / thePic.pm_np / (thePic.pm_form & 0xff) ||
+      thePic.pm_cmtsize < 0)
+    return pmError(bname, "Bogus PM file!!");
+
   isize = pm_isize(&thePic);
   npixels = w*h;
   nRGBbytes = 3*npixels;
-
-  /* make sure image is more-or-less valid (and no overflows) */
-  if (isize <= 0 || w <= 0 || h <= 0 || npixels/w < h ||
-      nRGBbytes/3 < npixels || thePic.pm_cmtsize < 0)
-    return pmError(bname, "Bogus PM file!!");
 
   if (DEBUG)
     fprintf(stderr,"%s: LoadPM() - loading a %dx%d %s pic, %d planes\n",

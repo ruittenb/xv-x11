@@ -34,6 +34,7 @@
 
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 static long filesize;
 static const char *bname;
@@ -86,13 +87,13 @@ int LoadTarga(char *fname, PICINFO *pinfo)
   c=getc(fp); c1=getc(fp);
   h = c1*256 + c;
 
-  npixels = w * h;
-  bufsize = 3 * npixels;
-  if (w <= 0 || h <= 0 || npixels/w != h || bufsize/3 != npixels) {
+  if (w <= 0 || h <= 0 || w > INT_MAX / 3 / h) {
     fclose(fp);
     SetISTR(ISTR_WARNING,"%s:  error in Targa header (bad image size)", bname);
     return 0;
   }
+  npixels = w * h;
+  bufsize = 3 * npixels;
 
   c=getc(fp);
   if (c!=24)  {

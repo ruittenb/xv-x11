@@ -77,13 +77,13 @@ int LoadFITS(char *fname, PICINFO *pinfo, int quick)
   }
 
   if (quick) nz = 1;             /* only load first plane */
-  npixels = nx * ny;
-  bufsize = nz * npixels;
-  if (nx <= 0 || ny <= 0 || npixels/nx != ny || bufsize/nz != npixels) {
+  if (nx <= 0 || ny <= 0 || nz <= 0 || nx > INT_MAX / ny || nx * ny > INT_MAX / nz) {
     SetISTR(ISTR_WARNING, "FITS image dimensions out of range (%dx%dx%d)",
       nx, ny, nz);
     return 0;
   }
+  npixels = nx * ny;
+  bufsize = nz * npixels;
 
   image = (byte *) malloc((size_t) bufsize);
   if (!image) FatalError("Insufficient memory for image");

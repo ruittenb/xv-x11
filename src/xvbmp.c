@@ -8,6 +8,7 @@
 #include "copyright.h"
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 /* Comments on error-handling:
    A truncated file is not considered a Major Error.  The file is loaded,
@@ -891,11 +892,11 @@ int WriteBMP(FILE *fp, byte *pic824, int ptype, int w, int h, byte *rmap, byte *
     /* generate a faked 8-bit per pixel image with a grayscale cmap,
        so that it can just fall through existing 8-bit code */
 
-    npixels = w * h;
-    if (w <= 0 || h <= 0 || npixels/w != h) {
+    if (w <= 0 || h <= 0 || w > INT_MAX / h) {
       SetISTR(ISTR_WARNING, "image dimensions too large");
       return -1;
     }
+    npixels = w * h;
 
     graypic = (byte *) malloc((size_t) npixels);
     if (!graypic) FatalError("unable to malloc in WriteBMP()");

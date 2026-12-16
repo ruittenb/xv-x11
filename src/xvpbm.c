@@ -8,6 +8,7 @@
 #include "copyright.h"
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 
 
@@ -233,9 +234,9 @@ static int loadpbm(FILE *fp, PICINFO *pinfo, int raw)
   w = pinfo->w;
   h = pinfo->h;
 
-  npixels = w * h;
-  if (w <= 0 || h <= 0 || npixels/w != h)
+  if (w <= 0 || h <= 0 || w > INT_MAX / h)
     return pbmError(bname, "image dimensions too large");
+  npixels = w * h;
 
   pic8 = (byte *) calloc((size_t) npixels, (size_t) 1);
   if (!pic8) FatalError("couldn't malloc 'pic8' for PBM");
@@ -302,9 +303,9 @@ static int loadpgm(FILE *fp, PICINFO *pinfo, int raw, int maxv)
   w = pinfo->w;
   h = pinfo->h;
 
-  npixels = w * h;
-  if (w <= 0 || h <= 0 || npixels/w != h)
+  if (w <= 0 || h <= 0 || w > INT_MAX / h)
     return pbmError(bname, "image dimensions too large");
+  npixels = w * h;
 
   pic8 = (byte *) calloc((size_t) npixels, (size_t) 1);
   if (!pic8) FatalError("couldn't malloc 'pic8' for PGM");
@@ -382,10 +383,10 @@ static int loadppm(FILE *fp, PICINFO *pinfo, int raw, int maxv)
   w = pinfo->w;
   h = pinfo->h;
 
+  if (w <= 0 || h <= 0 || w > INT_MAX / 3 / h)
+    return pbmError(bname, "image dimensions too large");
   npixels = w * h;
   bufsize = 3*npixels;
-  if (w <= 0 || h <= 0 || npixels/w != h || bufsize/3 != npixels)
-    return pbmError(bname, "image dimensions too large");
 
   /* allocate 24-bit image */
   pic24 = (byte *) calloc((size_t) bufsize, (size_t) 1);
@@ -472,12 +473,11 @@ static int loadpam(FILE *fp, PICINFO *pinfo, int raw, int maxv)	/* unofficial RG
   w = pinfo->w;
   h = pinfo->h;
 
+  if (w <= 0 || h <= 0 || w > INT_MAX / 3 / h || w > INT_MAX / 4)
+    return pbmError(bname, "image dimensions too large");
   npixels = w * h;
   bufsize = 3*npixels;
   linebufsize = 4*w;
-  if (w <= 0 || h <= 0 || npixels/w != h || bufsize/3 != npixels ||
-      linebufsize/4 != w)
-    return pbmError(bname, "image dimensions too large");
 
   /* allocate 24-bit image */
   pic24 = (byte *) calloc((size_t) bufsize, (size_t) 1);

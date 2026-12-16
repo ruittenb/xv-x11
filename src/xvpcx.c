@@ -13,6 +13,7 @@
 
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 /* offsets into PCX header */
 #define PCX_ID      0
@@ -217,11 +218,11 @@ static int pcxLoadImage8(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr)
   int count;
 
   /* note:  overallocation to make life easier... */
-  count = (pinfo->h + 1) * pinfo->w + 16;  /* up to 65537*65536+16 (~ 65552) */
-  if (pinfo->w <= 0 || pinfo->h <= 0 || count/pinfo->w < pinfo->h) {
+  if (pinfo->w <= 0 || pinfo->h <= 0 || pinfo->h + 1 > (INT_MAX - 16) / pinfo->w) {
     pcxError(fname, "Bogus 8-bit PCX file!!");
     return (0);
   }
+  count = (pinfo->h + 1) * pinfo->w + 16;
   image = (byte *) malloc((size_t) count);
   if (!image) FatalError("Can't alloc 'image' in pcxLoadImage8()");
 
@@ -252,14 +253,15 @@ static int pcxLoadImage24(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr
   planes = (int) hdr[PCX_PLANES];  /* 255 max, but can't get here unless = 3 */
   bperlin = hdr[PCX_BPRL] + ((int) hdr[PCX_BPRH]<<8);  /* 65535 max */
 
-  j = h*planes;          /* w and h are limited to 65536, planes to 3 */
-  count = w*j;           /* ...so this could wrap up to 3 times */
-  nbytes = bperlin*j;    /* ...and this almost 3 times */
+  /* w and h are limited to 65536, planes to 3: checked before multiplying */
   if (w <= 0 || h <= 0 || planes <= 0 || bperlin <= 0 ||
-      j/h < planes || count/w < j || nbytes/bperlin < j) {
+      h > INT_MAX / planes || w > INT_MAX / (h*planes) || bperlin > INT_MAX / (h*planes)) {
     pcxError(fname, "Bogus 24-bit PCX file!!");
     return (0);
   }
+  j = h*planes;
+  count = w*j;
+  nbytes = bperlin*j;
 
   /* allocate 24-bit image */
   pic24 = (byte *) malloc((size_t) count);
