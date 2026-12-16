@@ -17,6 +17,7 @@
 #define TOKEN_LEN	8	/* Max length of color token */
 
 #include "xv.h"
+#include <limits.h>      /* INT_MAX */
 
 
 /*
@@ -113,9 +114,9 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   if (nc <= 0 || cpp <= 0)
     return (XpmLoadError(bname, "No colours in Xpm?"));
 
-  npixels = w * h;
-  if (w <= 0 || h <= 0 || npixels/w != h)
+  if (w <= 0 || h <= 0 || w > INT_MAX / h)
     return (XpmLoadError(bname, "Image dimensions out of range"));
+  npixels = w * h;
 
   if (nc > 256)
     pinfo->type = PIC24;
