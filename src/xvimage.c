@@ -945,6 +945,7 @@ static int doAutoCrop24(void)
   cp = cpic;
   half = cWIDE/2 * 3;
   maxmiss = cWIDE * MISSPCT / 100;
+  if (maxmiss < 1) maxmiss = 1;   /* small pictures: no misses allowed */
   bgR = cp[half+0];  bgG = cp[half+1];  bgB = cp[half+2];
 
   while (ctop+1 < cHIGH) {  /* see if we can delete this line */
@@ -959,7 +960,7 @@ static int doAutoCrop24(void)
 	  !inabsrange(R, NEIGHBOR) ||
 	  !inabsrange(G, NEIGHBOR) ||
 	  !inabsrange(B, NEIGHBOR)) misses++;
-      oldr=r; oldg=g; oldb=b;
+      oldr=cp1[0]; oldg=cp1[1]; oldb=cp1[2];   /* the previous pixel */
     }
 
     if (i==cWIDE) { cp += cWIDE*3;  ctop++; }   /* OK, we can crop this line */
@@ -983,6 +984,7 @@ static int doAutoCrop24(void)
 	  !inabsrange(R, NEIGHBOR) ||
 	  !inabsrange(G, NEIGHBOR) ||
 	  !inabsrange(B, NEIGHBOR)) misses++;
+      oldr=cp1[0]; oldg=cp1[1]; oldb=cp1[2];   /* the previous pixel */
     }
 
     if (i==cWIDE) { cp -= cWIDE*3;  cbot++; }
@@ -994,6 +996,7 @@ static int doAutoCrop24(void)
   cp = cpic;
   half = (cHIGH/2) * cWIDE * 3;
   maxmiss = cHIGH * MISSPCT / 100;
+  if (maxmiss < 1) maxmiss = 1;   /* small pictures: no misses allowed */
   bgR = cp[half+0];  bgG = cp[half+1];  bgB = cp[half+2];
 
   while (cleft + 1 < cWIDE) {  /* see if we can delete this line */
@@ -1009,6 +1012,7 @@ static int doAutoCrop24(void)
 	  !inabsrange(R, NEIGHBOR) ||
 	  !inabsrange(G, NEIGHBOR) ||
 	  !inabsrange(B, NEIGHBOR)) misses++;
+      oldr=cp1[0]; oldg=cp1[1]; oldb=cp1[2];   /* the previous pixel */
     }
 
     if (i==cHIGH) { cp+=3; cleft++; }
@@ -1033,6 +1037,7 @@ static int doAutoCrop24(void)
 	  !inabsrange(R, NEIGHBOR) ||
 	  !inabsrange(G, NEIGHBOR) ||
 	  !inabsrange(B, NEIGHBOR)) misses++;
+      oldr=cp1[0]; oldg=cp1[1]; oldb=cp1[2];   /* the previous pixel */
     }
 
     if (i==cHIGH) { cp-=3; cright++; }
