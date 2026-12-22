@@ -763,7 +763,11 @@ int WritePBM(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gma
 
   /* write the header info */
   fprintf(fp,"P%d\n",magic);
-  fprintf(fp,"# CREATOR: XV %s\n", REVDATE);
+  /* XVm: not when the comment has one already (read from a file xv wrote), so
+     that saving again doesn't add another each time */
+  if (!comment || !(strncmp(comment, "CREATOR: XV", (size_t) 11) == 0 ||
+                    strstr(comment, "\nCREATOR: XV") != NULL))
+    fprintf(fp,"# CREATOR: XV %s\n", REVDATE);
 
   if (comment) {      /* write comment lines */
     char *sp;
