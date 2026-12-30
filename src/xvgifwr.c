@@ -71,6 +71,10 @@ int WriteGIF(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gma
   byte  r1[256],g1[256],b1[256];           /* for duplicated-color remapping */
 
   if (ptype == PIC24) {  /* have to quantize down to 8 bits */
+    /* Conv24to8() only sets the colors it uses; the others are written too */
+    xvbzero((char *) rtemp, sizeof(rtemp));
+    xvbzero((char *) gtemp, sizeof(gtemp));
+    xvbzero((char *) btemp, sizeof(btemp));
     pic8 = Conv24to8(pic, w, h, 256, rtemp,gtemp,btemp);
     if (!pic8) FatalError("Unable to malloc in WriteGIF()");
     rmap = rtemp;  gmap = gtemp;  bmap = btemp;  numcols=256;
