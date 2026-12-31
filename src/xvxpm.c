@@ -558,12 +558,13 @@ int WriteXPM(FILE *fp /* File to write to */,
   short	cpp = 0;
   const char *tokenchars =
             ".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  char	*tokens;
+  char	*tokens = (char *) NULL;
   char	image_name[256], *foo;
   byte	grey;
 
 #ifndef USE_UNFINISHED_24BIT_WRITING_CODE
   byte	*pic8, *sptr;
+  byte	*conv8 = (byte *) NULL;	/* what Conv24to8 returned: pic8 moves on */
   byte	rtemp[256], gtemp[256], btemp[256], hist[256], trans[256];
   long	li;		/* for() loop index */
   int	numcol;
@@ -600,7 +601,7 @@ int WriteXPM(FILE *fp /* File to write to */,
   if (ptype == PIC24) {
     /* Reduce to an 8-bit image.  Would be nice to actually write */
     /* the 24-bit image.  I'll have to code that someday...       */
-    pic8 = Conv24to8(pic, w, h, 256, rtemp, gtemp, btemp);
+    pic8 = conv8 = Conv24to8(pic, w, h, 256, rtemp, gtemp, btemp);
     if (!pic8) {
       SetISTR(ISTR_WARNING,
 	      "%s:  Unable to convert to 8-bit image in WriteXPM()",
@@ -688,6 +689,11 @@ int WriteXPM(FILE *fp /* File to write to */,
 
   case 2:			/* 64 < colors < 64^2; build new token list */
     tokens = (char *) malloc((size_t) ((2*numcol) + 1) );
+    if (!tokens) {
+      SetISTR(ISTR_WARNING, "%s:  Not enough memory in WriteXPM()", image_name);
+      if (conv8) free(conv8);
+      return 1;
+    }
     if (numcol & 0x3f)
       imax = (numcol >> 6) + 1;
     else
@@ -733,6 +739,9 @@ int WriteXPM(FILE *fp /* File to write to */,
   default:
     break;
   }
+
+  if (tokens) free(tokens);
+  if (conv8)  free(conv8);
 
   if (fprintf(fp, "\"\n};\n") == EOF) {
     return 1;
