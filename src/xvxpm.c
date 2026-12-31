@@ -74,7 +74,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   int      w, h, nc, cpp, line_pos;
   int      npixels;
   int      warned;		/* an unknown color spec was reported */
-  short    i, j, k;		/* for() loop indexes */
+  int      i, j, k;		/* for() loop indexes */
   hentry  *clmp;		/* colormap hash-table */
   hentry  *c_sptr;		/* cmap hash-table search pointer*/
   XColor   col;
@@ -554,7 +554,7 @@ int WriteXPM(FILE *fp /* File to write to */,
   /* characters.  It's hardcoded to assume this for benefit of generating */
   /* tokens, when there are more than 64^2 colors. */
 
-  short	i, imax, j;	/* for() loop indices */
+  int	i, imax, j;	/* for() loop indices */
   short	cpp = 0;
   const char *tokenchars =
             ".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
