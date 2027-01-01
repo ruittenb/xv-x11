@@ -76,7 +76,10 @@ int WriteGIF(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gma
     xvbzero((char *) gtemp, sizeof(gtemp));
     xvbzero((char *) btemp, sizeof(btemp));
     pic8 = Conv24to8(pic, w, h, 256, rtemp,gtemp,btemp);
-    if (!pic8) FatalError("Unable to malloc in WriteGIF()");
+    if (!pic8) {
+      SetISTR(ISTR_WARNING, "Not enough memory to write the GIF file.");
+      return (1);
+    }
     rmap = rtemp;  gmap = gtemp;  bmap = btemp;  numcols=256;
   }
   else pic8 = pic;
