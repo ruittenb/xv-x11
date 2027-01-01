@@ -74,10 +74,14 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   int      w, h, nc, cpp, line_pos;
   int      npixels;
   int      warned;		/* an unknown color spec was reported */
-  short    i, j, k;		/* for() loop indexes */
+  int      i, j, k;		/* for() loop indexes */
   hentry  *clmp;		/* colormap hash-table */
   hentry  *c_sptr;		/* cmap hash-table search pointer*/
   XColor   col;
+  const char *errmsg;		/* why loading failed, for the cleanup at 'fail' */
+
+  clmp = (hentry *) NULL;
+  pic  = (byte *) NULL;
 
   bname = BaseName(fname);
   fp = fopen(fname, "r");
@@ -108,18 +112,18 @@ int LoadXPM(char *fname, PICINFO *pinfo)
     values[line_pos++] = c;
   }
   if (c != '"')
-    return (XpmLoadError(bname, "error parsing values line"));
+    { errmsg = "error parsing values line"; goto fail; }
 
   values[line_pos] = '\0';
   w = h = nc = cpp = 0;		/* sscanf may not set them all */
   sscanf(values, "%d%d%d%d", &w, &h, &nc, &cpp);
   if (nc <= 0 || cpp <= 0)
-    return (XpmLoadError(bname, "No colours in Xpm?"));
+    { errmsg = "No colours in Xpm?"; goto fail; }
   if (cpp >= TOKEN_LEN)		/* token and pixel are TOKEN_LEN bytes */
-    return (XpmLoadError(bname, "Too many characters per pixel"));
+    { errmsg = "Too many characters per pixel"; goto fail; }
 
   if (w <= 0 || h <= 0 || w > INT_MAX / h)
-    return (XpmLoadError(bname, "Image dimensions out of range"));
+    { errmsg = "Image dimensions out of range"; goto fail; }
   npixels = w * h;
 
   if (nc > 256)
@@ -134,7 +138,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   WaitCursor();
 
   if (!hash_init(nc))
-    return (XpmLoadError(bname, "Not enough memory to hash colormap"));
+    { errmsg = "Not enough memory to hash colormap"; goto fail; }
 
   clmp = (hentry *) malloc(nc * sizeof(hentry)); /* Holds the colormap */
   if (pinfo->type == PIC8)
@@ -142,12 +146,12 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   else {
     int bufsize = 3*npixels;
     if (bufsize/3 != npixels)
-      return (XpmLoadError(bname, "Image dimensions out of range"));
+      { errmsg = "Image dimensions out of range"; goto fail; }
     pic = (byte *) malloc((size_t) bufsize);
   }
 
   if (!clmp || !pic)
-    return (XpmLoadError(bname, "Not enough memory to load pixmap"));
+    { errmsg = "Not enough memory to load pixmap"; goto fail; }
 
   c_sptr = clmp;
   i_sptr = pic;
@@ -168,7 +172,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   for (i = 0 ; i < nc ; i++) {
     while (((c = XpmGetc(fp))!=EOF) && (c != '"')) ;
     if (c != '"')
-      return (XpmLoadError(bname, "Error reading colormap"));
+      { errmsg = "Error reading colormap"; goto fail; }
 
     for (j = 0 ; j < cpp ; j++)
       c_sptr->token[j] = XpmGetc(fp);
@@ -176,7 +180,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
 
     while (((c = XpmGetc(fp))!=EOF) && ((c == ' ') || (c == '\t'))) ;
     if (c == EOF)		/* The failure condition of getc() */
-      return (XpmLoadError(bname, "Error parsing colormap line"));
+      { errmsg = "Error parsing colormap line"; goto fail; }
 
     do {
       char  key[3];
@@ -198,7 +202,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
 
       while (((c = XpmGetc(fp))!=EOF) && ((c == ' ') || (c == '\t'))) ;
       if (c == EOF)	/* The failure condition of getc() */
-	return (XpmLoadError(bname, "Error parsing colormap line"));
+	{ errmsg = "Error parsing colormap line"; goto fail; }
 
       for (j=0; j<79 && (c!=' ') && (c!='\t') && (c!='"') && c!=EOF; j++) {
 	color[j] = c;
@@ -313,7 +317,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
   for (i = 0 ; i < h ; i++) {
     while (((c = XpmGetc(fp))!=EOF) && (c != '"')) ;
     if (c != '"')
-      return (XpmLoadError(bname, "Error reading colormap"));
+      { errmsg = "Error reading colormap"; goto fail; }
 
     for (j = 0 ; j < w ; j++) {
       char pixel[TOKEN_LEN];
@@ -328,7 +332,7 @@ int LoadXPM(char *fname, PICINFO *pinfo)
 	if (DEBUG)
 	  printf("LoadXPM(): Found token '%s', can't find entry in colormap\n",
 		 pixel);
-	return (XpmLoadError(bname, "Can't map resolve into colormap"));
+	{ errmsg = "Can't map resolve into colormap"; goto fail; }
       }
 
       if (pinfo->type == PIC8)
@@ -363,6 +367,16 @@ int LoadXPM(char *fname, PICINFO *pinfo)
     fclose(fp);
 
   return(1);
+
+ fail:
+  /* free what was allocated so far, and close the file */
+  hash_destroy();
+  if (clmp) free(clmp);
+  if (pic)  free(pic);
+  if (fp != stdin)
+    fclose(fp);
+
+  return (XpmLoadError(bname, errmsg));
 }
 
 
@@ -508,6 +522,9 @@ static void hash_destroy(void)
   int     i;
   hentry *tmp;
 
+  if (!hashtab)			/* not made, or already destroyed */
+    return;
+
   for (i=0; i<hash_len; i++) {
     while (hashtab[i]) {
       tmp = hashtab[i]->next;
@@ -517,6 +534,7 @@ static void hash_destroy(void)
   }
 
   free(hashtab);
+  hashtab = (hentry **) NULL;
   return;
 }
 
@@ -536,16 +554,17 @@ int WriteXPM(FILE *fp /* File to write to */,
   /* characters.  It's hardcoded to assume this for benefit of generating */
   /* tokens, when there are more than 64^2 colors. */
 
-  short	i, imax, j;	/* for() loop indices */
+  int	i, imax, j;	/* for() loop indices */
   short	cpp = 0;
   const char *tokenchars =
             ".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  char	*tokens;
+  char	*tokens = (char *) NULL;
   char	image_name[256], *foo;
   byte	grey;
 
 #ifndef USE_UNFINISHED_24BIT_WRITING_CODE
   byte	*pic8, *sptr;
+  byte	*conv8 = (byte *) NULL;	/* what Conv24to8 returned: pic8 moves on */
   byte	rtemp[256], gtemp[256], btemp[256], hist[256], trans[256];
   long	li;		/* for() loop index */
   int	numcol;
@@ -582,7 +601,7 @@ int WriteXPM(FILE *fp /* File to write to */,
   if (ptype == PIC24) {
     /* Reduce to an 8-bit image.  Would be nice to actually write */
     /* the 24-bit image.  I'll have to code that someday...       */
-    pic8 = Conv24to8(pic, w, h, 256, rtemp, gtemp, btemp);
+    pic8 = conv8 = Conv24to8(pic, w, h, 256, rtemp, gtemp, btemp);
     if (!pic8) {
       SetISTR(ISTR_WARNING,
 	      "%s:  Unable to convert to 8-bit image in WriteXPM()",
@@ -670,6 +689,11 @@ int WriteXPM(FILE *fp /* File to write to */,
 
   case 2:			/* 64 < colors < 64^2; build new token list */
     tokens = (char *) malloc((size_t) ((2*numcol) + 1) );
+    if (!tokens) {
+      SetISTR(ISTR_WARNING, "%s:  Not enough memory in WriteXPM()", image_name);
+      if (conv8) free(conv8);
+      return 1;
+    }
     if (numcol & 0x3f)
       imax = (numcol >> 6) + 1;
     else
@@ -715,6 +739,9 @@ int WriteXPM(FILE *fp /* File to write to */,
   default:
     break;
   }
+
+  if (tokens) free(tokens);
+  if (conv8)  free(conv8);
 
   if (fprintf(fp, "\"\n};\n") == EOF) {
     return 1;

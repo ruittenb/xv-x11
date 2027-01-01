@@ -169,7 +169,10 @@ int WriteFITS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
 
   if (!fits_block) {
     fits_block = (char *) malloc((size_t) BLOCKSIZE);
-    if (!fits_block) FatalError("Insufficient memory for FITS block buffer");
+    if (!fits_block) {
+      SetISTR(ISTR_WARNING, "Not enough memory to write the FITS file.");
+      return -1;
+    }
   }
 
   error = wrheader(fp, w, h, comment);
@@ -380,15 +383,22 @@ static const char *ftopen3d(FITS *fs, char *file, int *nx, int *ny, int *nz, int
 
   naxis = fs->naxis;
 
-  /* get number of data */
+  /* get number of data; more than fits (in a damaged file) is the largest number that does,
+     with room to round it up to a record */
   fs->ndata = 1;
-  for (i=0; i<naxis; i++)
+  for (i=0; i<naxis; i++) {
+    if (fs->ndata > (LONG_MAX - BLOCKSIZE) / fs->axes[i]) {
+      fs->ndata = LONG_MAX - BLOCKSIZE;
+      break;
+    }
     fs->ndata = fs->ndata * fs->axes[i];
+  }
 
-  *nx = fs->axes[0];
-  *ny = fs->axes[1];
+  /* LoadFITS() refuses a picture of INT_MAX pixels wide or high */
+  *nx = (fs->axes[0] > INT_MAX) ? INT_MAX : fs->axes[0];
+  *ny = (fs->axes[1] > INT_MAX) ? INT_MAX : fs->axes[1];
   if (naxis == 2) *nz = 1;
-             else *nz = fs->axes[2];
+             else *nz = (fs->axes[2] > INT_MAX) ? INT_MAX : fs->axes[2];
 
   *bitpix = fs->bitpix;
 
@@ -657,7 +667,8 @@ static int ftgdata(FITS *fs, void *buffer, int nelem)
     /* nblock is the number of elements in a record.
        size is always a factor of BLOCKSIZE */
 
-    int loffs, nblock=BLOCKSIZE/fs->size;
+    long loffs;
+    int nblock=BLOCKSIZE/fs->size;
 
     /*
      * the last record might be short; check this.

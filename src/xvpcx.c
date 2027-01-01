@@ -91,8 +91,18 @@ int LoadPCX(char *fname, PICINFO *pinfo)
 
   pinfo->w++;  pinfo->h++;
 
-  colors = 1 << (hdr[PCX_BPP] * hdr[PCX_PLANES]);
   fullcolor = (hdr[PCX_BPP] == 8 && hdr[PCX_PLANES] == 3);
+
+  /* checked before shifting: a damaged header can have up to 255 * 255 bits */
+  if (hdr[PCX_BPP] == 0 || hdr[PCX_PLANES] == 0) {
+    fclose(fp);
+    return pcxError(bname,"Bogus number of bits or planes in PCX file.");
+  }
+  if (hdr[PCX_BPP] * hdr[PCX_PLANES] > 8 && !fullcolor) {
+    fclose(fp);
+    return pcxError(bname,"No more than 256 colors allowed in PCX file.");
+  }
+  colors = 1 << (hdr[PCX_BPP] * hdr[PCX_PLANES]);
 
   if (DEBUG) {
     fprintf(stderr,"PCX: %dx%d image, version=%d, encoding=%d\n",
@@ -101,11 +111,6 @@ int LoadPCX(char *fname, PICINFO *pinfo)
 	    hdr[PCX_BPP], hdr[PCX_PLANES],
 	    hdr[PCX_BPRL] + ((int) hdr[PCX_BPRH]<<8),
 	    colors);
-  }
-
-  if (colors>256 && !fullcolor) {
-    fclose(fp);
-    return pcxError(bname,"No more than 256 colors allowed in PCX file.");
   }
 
   if (hdr[PCX_ENC] != 1) {
@@ -218,7 +223,8 @@ static int pcxLoadImage8(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr)
   int count;
 
   /* note:  overallocation to make life easier... */
-  if (pinfo->w <= 0 || pinfo->h <= 0 || pinfo->h + 1 > (INT_MAX - 16) / pinfo->w) {
+  if (pinfo->w <= 0 || pinfo->h <= 0 || (hdr[PCX_BPRL] == 0 && hdr[PCX_BPRH] == 0) ||
+      pinfo->h + 1 > (INT_MAX - 16) / pinfo->w) {
     pcxError(fname, "Bogus 8-bit PCX file!!");
     return (0);
   }
@@ -246,7 +252,7 @@ static int pcxLoadImage8(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr)
 static int pcxLoadImage24(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr)
 {
   byte *pix, *pic24, scale[256];
-  int   c, i, j, w, h, maxv, cnt, planes, bperlin, nbytes, count;
+  int   c, i, j, w, h, maxv, cnt, planes, bperlin, nbytes, count, row;
 
   w = pinfo->w;  h = pinfo->h;
 
@@ -273,6 +279,7 @@ static int pcxLoadImage24(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr
   pix = pinfo->pic = pic24;
   i = 0;      /* planes, in this while loop */
   j = 0;      /* bytes per line, in this while loop */
+  row = 0;
 
   while (nbytes > 0 && (c = getc(fp)) != EOF) {
     if ((c & 0xC0) == 0xC0) {   /* have a rep. count */
@@ -284,7 +291,7 @@ static int pcxLoadImage24(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr
 
     if (c > maxv)  maxv = c;
 
-    while (cnt-- > 0) {
+    while (cnt-- > 0 && nbytes > 0) {   /* a run can go on after the last line */
       if (j < w) {
 	*pix = c;
 	pix += planes;
@@ -293,13 +300,12 @@ static int pcxLoadImage24(const char *fname, FILE *fp, PICINFO *pinfo, byte *hdr
       nbytes--;
       if (j == bperlin) {
 	j = 0;
-	if (++i < planes) {
-	  pix -= (w*planes)-1;  /* next plane on this line */
-	}
-	else {
-	  pix -= (planes-1);    /* start of next line, first plane */
+	if (++i == planes) {    /* next line, first plane */
 	  i = 0;
+	  row++;
 	}
+	/* counted from the start: bperlin can be less than w in a damaged file */
+	if (row < h) pix = pic24 + row * (w*planes) + i;
       }
     }
   }
@@ -327,17 +333,16 @@ static void pcxLoadRaster(FILE *fp, byte *image, int depth, byte *hdr, int w, in
 {
   /* supported:  8 bits per pixel, 1 plane; or 1 bit per pixel, 1-8 planes */
 
-  int row, bcnt, bperlin, pad;
+  int row, col, bcnt, bperlin;
   int i, j, b, cnt, mask, plane, pmask;
-  byte *oldimage;
 
   bperlin = hdr[PCX_BPRL] + ((int) hdr[PCX_BPRH]<<8);  /* 65535 max */
-  if (depth == 1) pad = (bperlin * 8) - w;
-             else pad = bperlin - w;
 
-  row = bcnt = 0;
+  /* image is the start of the row; bperlin needn't match w in a damaged file, so
+     only the first w pixels of a line are stored */
+  row = col = bcnt = 0;
 
-  plane = 0;  pmask = 1;  oldimage = image;
+  plane = 0;  pmask = 1;
 
   while ( (b=getc(fp)) != EOF) {
     if ((b & 0xC0) == 0xC0) {   /* have a rep. count */
@@ -349,29 +354,29 @@ static void pcxLoadRaster(FILE *fp, byte *image, int depth, byte *hdr, int w, in
 
     for (i=0; i<cnt; i++) {
       if (depth == 1) {
-	for (j=0, mask=0x80; j<8; j++) {
-	  *image++ |= ((b & mask) ? pmask : 0);
+	for (j=0, mask=0x80; j<8; j++, col++) {
+	  if (col < w) image[col] |= ((b & mask) ? pmask : 0);
 	  mask = mask >> 1;
 	}
       }
-      else *image++ = (byte) b;
+      else {
+	if (col < w) image[col] = (byte) b;
+	col++;
+      }
 
       bcnt++;
 
       if (bcnt == bperlin) {     /* end of a line reached */
 	bcnt = 0;
+	col = 0;
 	plane++;
 
 	if (plane >= (int) hdr[PCX_PLANES]) {   /* moved to next row */
 	  plane = 0;
-	  image -= pad;
-	  oldimage = image;
 	  row++;
 	  if (row >= h) return;   /* done */
-	}
-	else {   /* next plane, same row */
-	  image = oldimage;
-	}
+	  image += w;
+	}                         /* else next plane, same row */
 
 	pmask = 1 << plane;
       }

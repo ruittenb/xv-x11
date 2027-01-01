@@ -395,7 +395,10 @@ int WriteSunRas(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *
     }
     npixels = w * h;
     graypic = (byte *) malloc((size_t) npixels);
-    if (!graypic) FatalError("unable to malloc in WriteSunRas()");
+    if (!graypic) {
+      SetISTR(ISTR_WARNING, "Not enough memory to write the Sun Rasterfile.");
+      return (1);
+    }
 
     for (i=0,sp=pic,dp=graypic; i<npixels; i++,sp+=3,dp++) {
       *dp = MONO(sp[0],sp[1],sp[2]);

@@ -71,6 +71,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
   int           rv;
   int           BMHDok, CAMGok;
   int           bmhd_width, bmhd_height, bmhd_bitplanes;
+  int           bmhd_masking, file_planes;
   int           i, j, k, lineskip, colors, fmt, fourbit;
   int           npixels = 0; /* needs to be initialized _outside_ while-loop */
   byte          bmhd_compression;
@@ -79,6 +80,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
   byte          *workptr, *workptr2, *workptr3, *decomp_mem;
 
   BMHDok = CAMGok = bmhd_width = bmhd_height = bmhd_bitplanes = colors = 0;
+  bmhd_masking = 0;
   bmhd_compression = 0;
   camg_viewmode = 0;
 
@@ -162,7 +164,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
       bmhd_width       = iff_getword(dataptr + 8);      /* width of picture */
       bmhd_height      = iff_getword(dataptr + 8 + 2);  /* height of picture */
       bmhd_bitplanes   = *(dataptr + 8 + 8);            /* # of bitplanes */
-      /* bmhd_masking  = *(dataptr + 8 + 9); */
+      bmhd_masking     = *(dataptr + 8 + 9);            /* 1: a mask plane */
       bmhd_compression = *(dataptr + 8 + 10);           /* get compression */
       /* bmhd_transcol = iff_getword(dataptr + 8 + 12); */
       BMHDok = 1;                                       /* got BMHD */
@@ -206,6 +208,9 @@ int LoadIFF(char *fname, PICINFO *pinfo)
     else if (strncmp((char *) dataptr, "BODY", (size_t) 4)==0) { /* BODY ? */
       int byte_width = (((bmhd_width + 15) >> 4) << 1);  /* 8192 max */
 
+      /* with masking 1 (mskHasMask) each line has a mask plane after the bitplanes */
+      file_planes = bmhd_bitplanes + (bmhd_masking == 1 ? 1 : 0);
+
       bodyptr = dataptr + 8;                            /* -> BODY data */
 
       if (BMHDok) {                                     /* BMHD found? */
@@ -217,11 +222,11 @@ int LoadIFF(char *fname, PICINFO *pinfo)
 	     decompressed in interleaved Amiga bitplane format) */
 
 	  int bytes_per_bitplane = byte_width * bmhd_height; /* 536862720 max */
-          long decomp_bufsize = (long) bytes_per_bitplane * bmhd_bitplanes;
+          long decomp_bufsize = (long) bytes_per_bitplane * file_planes;
 
 	  if (byte_width <= 0 || bmhd_height <= 0 ||
 	      bytes_per_bitplane/byte_width != bmhd_height ||
-	      decomp_bufsize/bytes_per_bitplane != bmhd_bitplanes)
+	      decomp_bufsize/bytes_per_bitplane != file_planes)
 	  {
 	    free(databuf);
 	    return (iffError(bname, "xviff: image dimensions out of range"));
@@ -243,7 +248,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
 	else {
 	  /* uncompressed BODY: if the file is truncated, copy what it holds
 	     into a zeroed buffer of the full size */
-	  long bodysize = (long) byte_width * bmhd_height * bmhd_bitplanes;
+	  long bodysize = (long) byte_width * bmhd_height * file_planes;
 
 	  if (chunkLen < bodysize) {
 	    if ((decomp_mem = (byte *) calloc((size_t) bodysize, 1)) == NULL) {
@@ -406,7 +411,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
 		  workptr2++;
 		}
 	      }
-	      workptr += lineskip * bmhd_bitplanes;
+	      workptr += lineskip * file_planes;
 	    }
 
 	    pinfo->type = PIC24;
@@ -460,7 +465,7 @@ int LoadIFF(char *fname, PICINFO *pinfo)
 	      }
 	    }  /* for j ... */
 
-	    workptr += lineskip * bmhd_bitplanes;  /* to next line */
+	    workptr += lineskip * file_planes;  /* to next line */
 	  }  /* for i ... */
 
 	  pinfo->type = PIC8;

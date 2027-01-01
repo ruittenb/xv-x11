@@ -316,6 +316,7 @@ static void read_rle(FILE *fp, byte *img, int w, int h, int ncolors, int ncmap)
       else operand = getc(fp);
       posx = 0;
       posy += operand;
+      if (posy > h) posy = h;     /* below the image: nothing is stored; no overflow */
       skipcalls++;
       if ((skipcalls & 0x7f)==0) WaitCursor();
       break;
@@ -333,6 +334,7 @@ static void read_rle(FILE *fp, byte *img, int w, int h, int ncolors, int ncmap)
       else operand = getc(fp);
 
       posx += operand;
+      if (posx > w) posx = w;     /* past the line: nothing is stored; no overflow */
       break;
 
 
@@ -350,6 +352,7 @@ static void read_rle(FILE *fp, byte *img, int w, int h, int ncolors, int ncmap)
 
       if (operand & 1) getc(fp);  /* word boundary */
       posx += operand;
+      if (posx > w) posx = w;
       break;
 
 
@@ -368,6 +371,7 @@ static void read_rle(FILE *fp, byte *img, int w, int h, int ncolors, int ncmap)
 
       /*  if (operand & 1) getc(fp); */  /* word boundary */
       posx += operand;
+      if (posx > w) posx = w;
       break;
 
     case REOFOp:

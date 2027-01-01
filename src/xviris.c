@@ -560,8 +560,14 @@ int WriteIRIS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
   rlebuf    = (byte *)   malloc((size_t) rlebuflen);
   lumbuf    = (byte *)   malloc((size_t) w * 4);   /* 262140 max */
 
-  if (!starttab || !lengthtab || !rlebuf || !lumbuf)
-    FatalError("out of memory in WriteIRIS()");
+  if (!starttab || !lengthtab || !rlebuf || !lumbuf) {
+    SetISTR(ISTR_WARNING, "Not enough memory to write the IRIS file.");
+    if (starttab)  free(starttab);
+    if (lengthtab) free(lengthtab);
+    if (rlebuf)    free(rlebuf);
+    if (lumbuf)    free(lumbuf);
+    return -1;
+  }
 
   pos = 512 + 2 * (tablen * 4);
   fseek(fp, (long) pos, 0);
@@ -578,7 +584,14 @@ int WriteIRIS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
   npixels = w * h;
   bufsize = 4 * npixels;
   longpic = (byte *) malloc((size_t) bufsize);
-  if (!longpic) FatalError("couldn't malloc longpic in WriteIRIS()");
+  if (!longpic) {
+    SetISTR(ISTR_WARNING, "Not enough memory to write the IRIS file.");
+    free(starttab);
+    free(lengthtab);
+    free(rlebuf);
+    free(lumbuf);
+    return -1;
+  }
 
   for (i=0, pptr=pic; i<h; i++) {
     lptr = longpic + ((h-1) - i) * (w * 4);    /* vertical flip */
