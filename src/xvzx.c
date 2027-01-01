@@ -305,7 +305,10 @@ int WriteZX(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gmap
 	if (ptype == PIC24)
 	{
 		pic8 = Conv24to8(pic, w, h, 256, rtemp,gtemp,btemp);
-		if (!pic8) FatalError("Unable to malloc in WriteZX()");
+		if (!pic8) {
+			SetISTR(ISTR_WARNING, "Not enough memory to write the ZX Spectrum file.");
+			return -1;
+		}
 		rmap = rtemp;  gmap = gtemp;  bmap = btemp;  numcols=256;
   	}
 	else pic8 = pic;
@@ -315,7 +318,11 @@ int WriteZX(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gmap
 	/* Create a memory image of the SCREEN$ */
 
 	zxfile         = (byte *)malloc(7040);
-	if (!zxfile)     FatalError("malloc failure in xvzx.c WriteZX");
+	if (!zxfile) {
+		SetISTR(ISTR_WARNING, "Not enough memory to write the ZX Spectrum file.");
+		if (ptype == PIC24) free(pic8);
+		return -1;
+	}
 
 	memset(zxfile, 0, 7040);	/* Reset all points to black */
 	memcpy(zxfile, ZXheader, 128);	/* Create +3DOS header */
