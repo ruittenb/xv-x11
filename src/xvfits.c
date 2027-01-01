@@ -169,7 +169,10 @@ int WriteFITS(FILE *fp, byte *pic, int ptype, int w, int h, byte *rmap, byte *gm
 
   if (!fits_block) {
     fits_block = (char *) malloc((size_t) BLOCKSIZE);
-    if (!fits_block) FatalError("Insufficient memory for FITS block buffer");
+    if (!fits_block) {
+      SetISTR(ISTR_WARNING, "Not enough memory to write the FITS file.");
+      return -1;
+    }
   }
 
   error = wrheader(fp, w, h, comment);
